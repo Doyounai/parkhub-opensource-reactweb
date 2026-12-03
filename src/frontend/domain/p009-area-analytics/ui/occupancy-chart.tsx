@@ -11,12 +11,17 @@ import {
   Legend,
 } from 'recharts';
 import { OccupancyTimelinePoint, OccupancyTimelineResponse } from '../../../global/hook/useAnalytics';
+import { FilterToRange, ParseApiTimestamp } from '../../../global/helper/time';
 
 interface Props {
   data: OccupancyTimelineResponse | undefined;
   isLoading: boolean;
   granularity: 'hour' | 'day' | 'week';
+  from?: string;
+  to?: string;
 }
+
+const TZ = 'Asia/Bangkok';
 
 // Distinct but muted palette for multi-day lines (print-safe)
 const DAY_COLORS = [
@@ -36,10 +41,11 @@ const buildMultiDayData = (points: OccupancyTimelinePoint[]) => {
   const dateOrder: string[] = [];
 
   points.forEach((p) => {
-    const baseDate = new Date(p.timestamp.includes('Z') || p.timestamp.includes('+') ? p.timestamp : p.timestamp + 'Z');
-    const d = new Date(baseDate.getTime() + 7 * 60 * 60 * 1000);
-    const dateKey = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Bangkok' });
-    const hour = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Bangkok' });
+    const d = ParseApiTimestamp(p.timestamp);
+    if (!d) return;
+    // timeZone already shifts UTC → Bangkok; adding +7h manually would double-shift.
+    const dateKey = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: TZ });
+    const hour = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ });
 
     if (!byDate[dateKey]) {
       byDate[dateKey] = {};
@@ -66,7 +72,7 @@ const SingleTooltip = ({ active, payload, label }: any) => {
   return (
     <div className="bg-white border border-slate-200 rounded-lg p-3 text-xs shadow-lg">
       <p className="text-slate-500 mb-1.5">
-        {new Date(new Date(label).getTime() + 7 * 60 * 60 * 1000).toLocaleString('en-GB', { timeZone: 'UTC' })}
+        {new Date(label).toLocaleString('en-GB', { timeZone: TZ })}
       </p>
       <p className="text-blue-700 font-semibold">Occupancy: {(d.occupancyRate * 100).toFixed(1)}%</p>
       <p className="text-slate-600">Occupied: {d.occupiedCount} / {d.totalSlots} slots</p>
@@ -90,7 +96,7 @@ const MultiTooltip = ({ active, payload, label }: any) => {
 };
 
 // ─── Component ───────────────────────────────────────────────────────────────
-const OccupancyChart = ({ data, isLoading, granularity }: Props) => {
+const OccupancyChart = ({ data, isLoading, granularity, from, to }: Props) => {
   if (isLoading) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-5 animate-pulse h-64">
@@ -100,7 +106,8 @@ const OccupancyChart = ({ data, isLoading, granularity }: Props) => {
     );
   }
 
-  const rawPoints = data?.data ?? [];
+  // Only plot what lies inside the selected filter window.
+  const rawPoints = FilterToRange(data?.data ?? [], from, to);
 
   // ── Multi-line hourly view ───────────────────────────────────────────────
   if (granularity === 'hour') {
@@ -156,15 +163,17 @@ const OccupancyChart = ({ data, isLoading, granularity }: Props) => {
   // ── Single-line day/week view ─────────────────────────────────────────────
   const chartData = rawPoints.map((d) => ({
     ...d,
+    time: ParseApiTimestamp(d.timestamp)!.getTime(),
     ratePercent: +(d.occupancyRate * 100).toFixed(2),
   }));
 
-  const tickLabel = (t: string) =>
-    new Date(new Date(t).getTime() + 7 * 60 * 60 * 1000).toLocaleDateString('en-GB', {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    });
+  // Pin the time axis to the filter window so it spans exactly the selected dates.
+  const fromMs = from ? ParseApiTimestamp(from)?.getTime() : undefined;
+  const toMs = to ? ParseApiTimestamp(to)?.getTime() : undefined;
+  const xDomain: [number | string, number | string] = [fromMs ?? 'dataMin', toMs ?? 'dataMax'];
+
+  const tickLabel = (t: number) =>
+    new Date(t).toLocaleDateString('en-GB', { month: 'short', day: 'numeric', timeZone: TZ });
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-5">
@@ -185,7 +194,10 @@ const OccupancyChart = ({ data, isLoading, granularity }: Props) => {
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
             <XAxis
-              dataKey="timestamp"
+              dataKey="time"
+              type="number"
+              scale="time"
+              domain={xDomain}
               tickFormatter={tickLabel}
               tick={{ fill: '#64748B', fontSize: 10 }}
               axisLine={{ stroke: '#CBD5E1' }}

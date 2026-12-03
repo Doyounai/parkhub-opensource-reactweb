@@ -1,5 +1,15 @@
 import { useCallback } from 'react';
 import { apiFetch, ApiResponse } from '../../../core/api';
+import {
+  IsMockEnabled,
+  MockAnalyticsSummary,
+  MockApiResponse,
+  MockArrivalRate,
+  MockAvgParkingDuration,
+  MockOccupancyTimeline,
+  MockPeakHours,
+  MockSlotHeatmap,
+} from '../helper/mock';
 import { useApiQuery } from './useApiQuery';
 
 // ─── Shared Params ───────────────────────────────────────────────────────────
@@ -147,36 +157,46 @@ export interface AccuracyCameraData {
 export const useAnalyticsSummary = (areaId: number, params: AnalyticsParams) => {
   const queryFn = useCallback(
     () =>
-      apiFetch<AnalyticsSummaryResponse>(
-        `/analytics/area/${areaId}/summary${buildQueryString(params)}`,
-        { isPublic: true },
-      ),
+      IsMockEnabled()
+        ? Promise.resolve(MockApiResponse(MockAnalyticsSummary(areaId, params)))
+        : apiFetch<AnalyticsSummaryResponse>(
+            `/analytics/area/${areaId}/summary${buildQueryString(params)}`,
+            { isPublic: true },
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, params.from, params.to],
   );
-  return useApiQuery<ApiResponse<AnalyticsSummaryResponse>>(queryFn, { enabled: !!areaId });
+  return useApiQuery<ApiResponse<AnalyticsSummaryResponse>>(queryFn, {
+    enabled: !!areaId,
+  });
 };
 
 export const useOccupancyTimeline = (areaId: number, params: AnalyticsParams) => {
   const queryFn = useCallback(
     () =>
-      apiFetch<OccupancyTimelineResponse>(
-        `/analytics/area/${areaId}/occupancy-timeline${buildQueryString(params)}`,
-        { isPublic: true },
-      ),
+      IsMockEnabled()
+        ? Promise.resolve(MockApiResponse(MockOccupancyTimeline(areaId, params)))
+        : apiFetch<OccupancyTimelineResponse>(
+            `/analytics/area/${areaId}/occupancy-timeline${buildQueryString(params)}`,
+            { isPublic: true },
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, params.from, params.to, params.granularity],
   );
-  return useApiQuery<ApiResponse<OccupancyTimelineResponse>>(queryFn, { enabled: !!areaId });
+  return useApiQuery<ApiResponse<OccupancyTimelineResponse>>(queryFn, {
+    enabled: !!areaId,
+  });
 };
 
 export const useArrivalRate = (areaId: number, params: AnalyticsParams) => {
   const queryFn = useCallback(
     () =>
-      apiFetch<ArrivalRateResponse>(
-        `/analytics/area/${areaId}/arrival-rate${buildQueryString(params)}`,
-        { isPublic: true },
-      ),
+      IsMockEnabled()
+        ? Promise.resolve(MockApiResponse(MockArrivalRate(areaId, params)))
+        : apiFetch<ArrivalRateResponse>(
+            `/analytics/area/${areaId}/arrival-rate${buildQueryString(params)}`,
+            { isPublic: true },
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, params.from, params.to, params.granularity],
   );
@@ -186,23 +206,29 @@ export const useArrivalRate = (areaId: number, params: AnalyticsParams) => {
 export const useAvgParkingDuration = (areaId: number, params: AnalyticsParams) => {
   const queryFn = useCallback(
     () =>
-      apiFetch<AvgParkingDurationResponse>(
-        `/analytics/area/${areaId}/avg-parking-duration${buildQueryString(params)}`,
-        { isPublic: true },
-      ),
+      IsMockEnabled()
+        ? Promise.resolve(MockApiResponse(MockAvgParkingDuration(areaId, params)))
+        : apiFetch<AvgParkingDurationResponse>(
+            `/analytics/area/${areaId}/avg-parking-duration${buildQueryString(params)}`,
+            { isPublic: true },
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, params.from, params.to],
   );
-  return useApiQuery<ApiResponse<AvgParkingDurationResponse>>(queryFn, { enabled: !!areaId });
+  return useApiQuery<ApiResponse<AvgParkingDurationResponse>>(queryFn, {
+    enabled: !!areaId,
+  });
 };
 
 export const useSlotHeatmap = (areaId: number, params: AnalyticsParams) => {
   const queryFn = useCallback(
     () =>
-      apiFetch<SlotHeatmapResponse>(
-        `/analytics/area/${areaId}/slot-heatmap${buildQueryString(params)}`,
-        { isPublic: true },
-      ),
+      IsMockEnabled()
+        ? Promise.resolve(MockApiResponse(MockSlotHeatmap(areaId, params)))
+        : apiFetch<SlotHeatmapResponse>(
+            `/analytics/area/${areaId}/slot-heatmap${buildQueryString(params)}`,
+            { isPublic: true },
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, params.from, params.to],
   );
@@ -212,10 +238,12 @@ export const useSlotHeatmap = (areaId: number, params: AnalyticsParams) => {
 export const usePeakHours = (areaId: number, params: AnalyticsParams) => {
   const queryFn = useCallback(
     () =>
-      apiFetch<PeakHoursResponse>(
-        `/analytics/area/${areaId}/peak-hours${buildQueryString(params)}`,
-        { isPublic: true },
-      ),
+      IsMockEnabled()
+        ? Promise.resolve(MockApiResponse(MockPeakHours(areaId, params)))
+        : apiFetch<PeakHoursResponse>(
+            `/analytics/area/${areaId}/peak-hours${buildQueryString(params)}`,
+            { isPublic: true },
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, params.from, params.to],
   );
@@ -225,7 +253,7 @@ export const usePeakHours = (areaId: number, params: AnalyticsParams) => {
 export const useAccuracy = () => {
   const queryFn = useCallback(
     () => apiFetch<AccuracyCameraData[]>('/analytics/accuracy', { isPublic: true }),
-    []
+    [],
   );
   return useApiQuery<ApiResponse<AccuracyCameraData[]>>(queryFn);
 };
@@ -259,20 +287,16 @@ export interface RawDataParams {
 }
 
 export const useRawData = (params: RawDataParams) => {
-  const queryFn = useCallback(
-    () => {
-      const q = new URLSearchParams();
-      if (params.page !== undefined) q.set('page', params.page.toString());
-      if (params.pageSize !== undefined) q.set('limit', params.pageSize.toString());
-      if (params.from) q.set('from', params.from);
-      if (params.to) q.set('to', params.to);
-      if (params.cameraId !== undefined) q.set('cameraId', params.cameraId.toString());
-      const str = q.toString();
-      const qs = str ? `?${str}` : '';
-      return apiFetch<RawDataResponse>(`/analytics/raw-data${qs}`, { isPublic: true });
-    },
-    [params.page, params.pageSize, params.from, params.to, params.cameraId]
-  );
+  const queryFn = useCallback(() => {
+    const q = new URLSearchParams();
+    if (params.page !== undefined) q.set('page', params.page.toString());
+    if (params.pageSize !== undefined) q.set('limit', params.pageSize.toString());
+    if (params.from) q.set('from', params.from);
+    if (params.to) q.set('to', params.to);
+    if (params.cameraId !== undefined) q.set('cameraId', params.cameraId.toString());
+    const str = q.toString();
+    const qs = str ? `?${str}` : '';
+    return apiFetch<RawDataResponse>(`/analytics/raw-data${qs}`, { isPublic: true });
+  }, [params.page, params.pageSize, params.from, params.to, params.cameraId]);
   return useApiQuery<ApiResponse<RawDataResponse>>(queryFn);
 };
-

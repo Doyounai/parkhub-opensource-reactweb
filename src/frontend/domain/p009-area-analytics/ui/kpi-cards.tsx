@@ -2,11 +2,14 @@ import {
   AnalyticsSummaryResponse,
   OccupancyTimelineResponse,
 } from '../../../global/hook/useAnalytics';
+import { SlotLatestStatus } from '../../../global/hook/useSlot';
+import { RelativeTimeFromNow } from '../../../global/helper/time';
 
 interface Props {
   data: AnalyticsSummaryResponse | undefined;
   timeline: OccupancyTimelineResponse | undefined;
   isLoading: boolean;
+  live?: SlotLatestStatus[];
 }
 
 const fmt = (v: number, decimals = 1) => v.toFixed(decimals);
@@ -68,7 +71,7 @@ const SkeletonCard = () => (
 );
 
 // ── KpiCards ─────────────────────────────────────────────────────────────────
-const KpiCards = ({ data, timeline, isLoading }: Props) => {
+const KpiCards = ({ data, timeline, isLoading, live }: Props) => {
   if (isLoading || !data) {
     return (
       <div className="flex flex-wrap gap-3">
@@ -81,16 +84,34 @@ const KpiCards = ({ data, timeline, isLoading }: Props) => {
 
   const points = timeline?.data ?? [];
   const latestPoint = points.length > 0 ? points[points.length - 1] : null;
-  const latestRate = latestPoint?.occupancyRate ?? 0;
+
+  // Prefer live slot status over the last historical bucket — the API omits empty
+  // buckets, so the timeline's tail can be arbitrarily old.
+  const liveSlots = live ?? [];
+  const liveTotal = liveSlots.length;
+  const liveOccupied = liveSlots.filter((s) => s.status === 'occupied').length;
+  const lastUpdated = liveSlots.reduce(
+    (acc, s) => (s.last_updated > acc ? s.last_updated : acc),
+    '',
+  );
+
+  const current = liveTotal
+    ? {
+        rate: liveOccupied / liveTotal,
+        sub: `Live · ${liveOccupied}/${liveTotal} slots · ${RelativeTimeFromNow(lastUpdated)}`,
+      }
+    : latestPoint
+      ? { rate: latestPoint.occupancyRate, sub: `As of ${toThaiStr(latestPoint.timestamp)}` }
+      : null;
 
   return (
     <div className="flex flex-wrap gap-3">
       {/* Current Occupancy — semantic status color */}
       <KpiCard
         label="Current Occupancy"
-        value={latestPoint ? pct(latestRate) : '—'}
-        sub={latestPoint ? `As of ${toThaiStr(latestPoint.timestamp)}` : 'No recent data'}
-        valueClass={occupancyColor(latestRate)}
+        value={current ? pct(current.rate) : '—'}
+        sub={current ? current.sub : 'No recent data'}
+        valueClass={occupancyColor(current?.rate ?? 0)}
       />
 
       <KpiCard

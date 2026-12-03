@@ -9,6 +9,7 @@ import { LiveViewer3D } from './ui/live-viewer';
 import SubmitList from './ui/submit-list';
 import KpiCards from '../p009-area-analytics/ui/kpi-cards';
 import { useAnalyticsSummary, useOccupancyTimeline } from '../../global/hook/useAnalytics';
+import { useSlotLatestStatus } from '../../global/hook/useSlot';
 
 const toIso = (d: Date) => d.toISOString();
 const nowIso = () => toIso(new Date());
@@ -29,45 +30,44 @@ const AreaSidebar = ({ currentId, isOpen, onClose }: { currentId: number; isOpen
   return (
     <>
       {isOpen && (
-        <div 
+        <div
           className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden backdrop-blur-sm"
           onClick={onClose}
         />
       )}
       <aside className={`fixed inset-y-0 left-0 z-50 transform transition-transform w-60 bg-white border-r border-slate-200 flex flex-col h-full lg:relative lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-      <div className="px-4 py-5 border-b border-slate-100">
-        <p className="text-[10px] font-semibold text-blue-500 uppercase tracking-[0.1em] mb-1">System</p>
-        <p className="text-[15px] font-bold text-slate-800">ParkHub Digital Twin</p>
-      </div>
-      <div className="px-4 pt-3 pb-1">
-        <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-[0.08em]">Parking Zones</p>
-      </div>
-      <div className="flex-1 overflow-y-auto py-2 px-2">
-        {areas.map((area) => (
-          <button
-            key={area.id}
-            onClick={() => navigate(`/area/${area.id}`)}
-            className={`w-full text-left px-3 py-2.5 rounded-lg mb-0.5 flex items-center gap-2.5 transition-all ${
-              area.id === currentId
+        <div className="px-4 py-5 border-b border-slate-100">
+          <p className="text-[10px] font-semibold text-blue-500 uppercase tracking-[0.1em] mb-1">System</p>
+          <p className="text-[15px] font-bold text-slate-800">ParkHub Digital Twin</p>
+        </div>
+        <div className="px-4 pt-3 pb-1">
+          <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-[0.08em]">Parking Zones</p>
+        </div>
+        <div className="flex-1 overflow-y-auto py-2 px-2">
+          {areas.map((area) => (
+            <button
+              key={area.id}
+              onClick={() => navigate(`/area/${area.id}`)}
+              className={`w-full text-left px-3 py-2.5 rounded-lg mb-0.5 flex items-center gap-2.5 transition-all ${area.id === currentId
                 ? 'bg-blue-50 text-blue-700 border-l-2 border-blue-500 font-semibold'
                 : 'text-slate-600 hover:bg-slate-50 border-l-2 border-transparent'
-            }`}
+                }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${area.area_json ? 'bg-green-500' : 'bg-slate-300'}`} />
+              <span className="text-[13px] leading-tight truncate flex-1">{area.name}</span>
+              <span className={`text-[10px] flex-shrink-0 ${area.id === currentId ? 'text-blue-400' : 'text-slate-300'}`}>#{area.id}</span>
+            </button>
+          ))}
+        </div>
+        <div className="p-3 border-t border-slate-100">
+          <button
+            onClick={() => navigate('/area')}
+            className="w-full py-2 text-[12px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50 rounded-lg transition-colors"
           >
-            <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${area.area_json ? 'bg-green-500' : 'bg-slate-300'}`} />
-            <span className="text-[13px] leading-tight truncate flex-1">{area.name}</span>
-            <span className={`text-[10px] flex-shrink-0 ${area.id === currentId ? 'text-blue-400' : 'text-slate-300'}`}>#{area.id}</span>
+            ← All Zones
           </button>
-        ))}
-      </div>
-      <div className="p-3 border-t border-slate-100">
-        <button
-          onClick={() => navigate('/area')}
-          className="w-full py-2 text-[12px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50 rounded-lg transition-colors"
-        >
-          ← All Zones
-        </button>
-      </div>
-    </aside>
+        </div>
+      </aside>
     </>
   );
 };
@@ -99,17 +99,22 @@ const JSX = () => {
   // Analytics Data for KPI Cards (Last 7 days)
   // Use state so `nowIso()` isn't re-evaluated on every render causing an infinite refetch loop
   const [analyticsParams] = useState({
-    from: daysAgoIso(30),
+    from: daysAgoIso(365),
     to: nowIso(),
     granularity: 'hour' as const,
   });
   const summary = useAnalyticsSummary(areaId, analyticsParams);
   const timeline = useOccupancyTimeline(areaId, analyticsParams);
+  const latestStatus = useSlotLatestStatus(areaId);
 
   const area = data?.data;
-  const [name, setName]     = useState('');
-  const [des,  setDes]      = useState('');
+  const [name, setName] = useState('');
+  const [des, setDes] = useState('');
   const [isDirty, setIsDirty] = useState(false);
+
+  useEffect(() => {
+    console.log(summary.data?.data);
+  }, [summary.isLoading]); // Ensure analytics data is fetched when areaId changes
 
   useEffect(() => {
     if (area) { setName(area.name); setDes(area.des); setIsDirty(false); }
@@ -152,7 +157,7 @@ const JSX = () => {
       {/* ── Header ── */}
       <header className="flex-shrink-0 bg-white border-b border-slate-200 px-4 lg:px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-2 lg:gap-4 flex-1 min-w-0">
-          <button 
+          <button
             onClick={() => setIsSidebarOpen(true)}
             className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-lg lg:hidden"
           >
@@ -208,6 +213,7 @@ const JSX = () => {
                 <KpiCards
                   data={summary.data?.data}
                   timeline={timeline.data?.data}
+                  live={latestStatus.data?.data}
                   isLoading={summary.isLoading || timeline.isLoading}
                 />
 

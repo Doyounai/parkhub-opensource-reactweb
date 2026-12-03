@@ -9,12 +9,18 @@ import {
   Cell,
 } from 'recharts';
 import { ArrivalRateResponse } from '../../../global/hook/useAnalytics';
+import { FilterToRange, ParseApiTimestamp } from '../../../global/helper/time';
 
+// Expects hourly-granularity data: day/week buckets all start at midnight and
+// would pile every arrival into a single hour-of-day bar.
 interface Props {
   data: ArrivalRateResponse | undefined;
   isLoading: boolean;
-  granularity: 'hour' | 'day' | 'week';
+  from?: string;
+  to?: string;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const hourLabel = (h: number) => {
   if (h === 0) return '12am';
@@ -34,30 +40,30 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 // ─── Transform: group arrivals by hour of day, average across days ──────────
-const buildHourlyAverage = (rawData: ArrivalRateResponse['data']) => {
-  const buckets: Record<number, { total: number; days: Set<string> }> = {};
+const buildHourlyAverage = (rawData: ArrivalRateResponse['data'], from?: string, to?: string) => {
+  const totals = new Array<number>(24).fill(0);
+  const points = FilterToRange(rawData, from, to);
 
-  rawData.forEach((point) => {
-    const baseDate = new Date(point.timestamp.includes('Z') || point.timestamp.includes('+') ? point.timestamp : point.timestamp + 'Z');
-    const d = new Date(baseDate.getTime() + 7 * 60 * 60 * 1000);
-    const hourString = d.toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Bangkok' });
-    const hour = parseInt(hourString, 10);
-    const dayKey = d.toLocaleDateString('en-GB', { timeZone: 'UTC' });
-
-    if (!buckets[hour]) buckets[hour] = { total: 0, days: new Set() };
-    buckets[hour].total += point.arrivals;
-    buckets[hour].days.add(dayKey);
+  points.forEach((point) => {
+    const d = ParseApiTimestamp(point.timestamp);
+    if (!d) return;
+    // timeZone already converts UTC → Bangkok; no manual +7h offset.
+    const hour = parseInt(d.toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Bangkok' }), 10) % 24;
+    totals[hour] += point.arrivals;
   });
 
-  return Array.from({ length: 24 }, (_, h) => ({
-    hour: h,
-    avgArrivals: buckets[h]
-      ? +(buckets[h].total / buckets[h].days.size).toFixed(2)
-      : 0,
-  }));
+  // Empty buckets are omitted by the API, so divide by the length of the selected
+  // range rather than by the days that happened to have arrivals at that hour.
+  const fromMs = from ? ParseApiTimestamp(from)?.getTime() : undefined;
+  const toMs = to ? ParseApiTimestamp(to)?.getTime() : undefined;
+  const days = fromMs !== undefined && toMs !== undefined
+    ? Math.max(1, Math.round((toMs - fromMs) / DAY_MS))
+    : Math.max(1, new Set(points.map((p) => p.timestamp.slice(0, 10))).size);
+
+  return totals.map((total, h) => ({ hour: h, avgArrivals: +(total / days).toFixed(2) }));
 };
 
-const ArrivalChart = ({ data, isLoading }: Props) => {
+const ArrivalChart = ({ data, isLoading, from, to }: Props) => {
   if (isLoading) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-5 animate-pulse h-64">
@@ -67,7 +73,7 @@ const ArrivalChart = ({ data, isLoading }: Props) => {
     );
   }
 
-  const chartData = buildHourlyAverage(data?.data ?? []);
+  const chartData = buildHourlyAverage(data?.data ?? [], from, to);
   const maxVal = Math.max(...chartData.map((d) => d.avgArrivals), 0);
 
   // Top 3 peak arrival hours
